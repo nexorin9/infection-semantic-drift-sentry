@@ -1,0 +1,56 @@
+# ============================================================
+# Node.js Web API Dockerfile
+# 门诊主诉语义漂移院感先行预警系统 - Node.js Web API
+# ============================================================
+
+# ─────────────────────────────────────────────────────────────
+# Stage 1: Builder
+# ─────────────────────────────────────────────────────────────
+FROM node:18-alpine as builder
+
+# Set working directory
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+
+# Install dependencies (including devDependencies for build)
+RUN npm ci
+
+# Copy source code
+COPY tsconfig*.json ./
+COPY src/ ./src/
+COPY templates/ ./templates/
+
+# Build TypeScript
+RUN npm run build
+
+# ─────────────────────────────────────────────────────────────
+# Stage 2: Production
+# ─────────────────────────────────────────────────────────────
+FROM node:18-alpine as production
+
+# Install production dependencies only
+WORKDIR /app
+
+# Copy package files and install production dependencies
+COPY package*.json ./
+RUN npm ci --only=production && npm cache clean --force
+
+# Copy built output from builder
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/templates ./templates
+
+# Create non-root user for security
+RUN addgroup -g 1001 -S nodejs && adduser -S nodeuser -u 1001
+USER nodeuser
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD wget --no-verbose --tries=1 --spider http://localhost:3000/api/health || exit 1
+
+# Expose port
+EXPOSE 3000
+
+# Default command
+CMD ["node", "dist/web_api/index.js"]

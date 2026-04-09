@@ -1,0 +1,884 @@
+# OpenAPI 3.0 规范 - 门诊主诉语义漂移院感先行预警系统
+
+openapi: 3.0.3
+info:
+  title: 门诊主诉语义漂移院感先行预警系统 API
+  description: |
+    系统通过检测门诊主诉词频分布的语义漂移，在院感确诊数据产生之前发出早期预警信号。
+
+    ## 认证方式
+    API Key 认证：通过 `X-API-Key` Header 传递 API Key。
+    在 `.env` 文件中配置 `API_KEYS` 即可启用认证。
+
+    ## 速率限制
+    默认限制：100 请求/分钟
+    可通过 `RATE_LIMIT_MAX_REQUESTS` 环境变量调整。
+  version: 1.0.0
+  contact:
+    name: infection-semantic-drift-sentry
+    url: https://github.com/your-repo/infection-semantic-drift-sentry
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:3000
+    description: 本地开发服务器
+  - url: https://your-api-domain.com
+    description: 生产服务器
+
+tags:
+  - name: drift
+    description: 漂移检测相关接口
+  - name: alert
+    description: 告警相关接口
+  - name: baseline
+    description: 基线管理相关接口
+  - name: health
+    description: 系统健康检查
+  - name: scheduler
+    description: 定时任务管理
+  - name: push
+    description: 告警推送配置
+
+paths:
+  # ============================================================
+  # 漂移检测
+  # ============================================================
+  /api/drift/detect:
+    post:
+      tags:
+        - drift
+      summary: 单日漂移检测
+      description: 对单日门诊主诉数据进行漂移检测，返回 JS-divergence 和 EWMA 值
+      operationId: detectDrift
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DriftDetectRequest'
+            example:
+              date: "2024-01-15"
+              department: "儿科"
+              chief_complaints:
+                - text: "发热3天"
+                  count: 45
+                - text: "咳嗽2天"
+                  count: 32
+                - text: "腹泻1天"
+                  count: 18
+              alert_threshold: 0.15
+      responses:
+        '200':
+          description: 检测成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriftDetectResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/drift/batch:
+    post:
+      tags:
+        - drift
+      summary: 批量漂移检测
+      description: 对多日多科室数据进行批量漂移检测
+      operationId: detectBatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchDriftRequest'
+      responses:
+        '200':
+          description: 检测成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchDriftResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ============================================================
+  # 告警管理
+  # ============================================================
+  /api/alert/history:
+    get:
+      tags:
+        - alert
+      summary: 查询告警历史
+      description: 按时间范围和科室查询历史告警记录
+      operationId: getAlertHistory
+      parameters:
+        - name: start_date
+          in: query
+          description: 开始日期 (YYYY-MM-DD)
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: end_date
+          in: query
+          description: 结束日期 (YYYY-MM-DD)
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: department
+          in: query
+          description: 科室名称（可选，空值查询所有科室）
+          required: false
+          schema:
+            type: string
+        - name: alert_level
+          in: query
+          description: 告警等级（可选：normal/concern/warning/critical）
+          required: false
+          schema:
+            type: string
+            enum: [normal, concern, warning, critical]
+        - name: page
+          in: query
+          description: 页码
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: page_size
+          in: query
+          description: 每页数量
+          required: false
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertHistoryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/alert/webhook:
+    post:
+      tags:
+        - alert
+      summary: 配置 Webhook
+      description: 配置告警 Webhook 回调地址
+      operationId: configureWebhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookConfig'
+      responses:
+        '200':
+          description: 配置成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/alert/push:
+    post:
+      tags:
+        - alert
+      summary: 手动触发告警推送
+      description: 手动向配置的渠道推送告警
+      operationId: pushAlert
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManualPushRequest'
+      responses:
+        '200':
+          description: 推送成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ============================================================
+  # 基线管理
+  # ============================================================
+  /api/baseline/update:
+    post:
+      tags:
+        - baseline
+      summary: 更新基线
+      description: 更新指定科室的漂移检测基线
+      operationId: updateBaseline
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BaselineUpdateRequest'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaselineUpdateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/baseline/reset:
+    post:
+      tags:
+        - baseline
+      summary: 重置基线
+      description: 将指定科室的基线重置为默认值
+      operationId: resetBaseline
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BaselineResetRequest'
+      responses:
+        '200':
+          description: 重置成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/baseline/status:
+    get:
+      tags:
+        - baseline
+      summary: 获取基线状态
+      description: 获取当前基线的配置和状态信息
+      operationId: getBaselineStatus
+      parameters:
+        - name: department
+          in: query
+          description: 科室名称（可选）
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaselineStatusResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ============================================================
+  # 健康检查
+  # ============================================================
+  /api/health:
+    get:
+      tags:
+        - health
+      summary: 系统健康检查
+      description: 返回系统各组件的健康状态
+      operationId: healthCheck
+      responses:
+        '200':
+          description: 系统正常
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ============================================================
+  # 定时任务
+  # ============================================================
+  /api/scheduler/status:
+    get:
+      tags:
+        - scheduler
+      summary: 获取定时任务状态
+      description: 返回当前定时任务的配置和运行状态
+      operationId: getSchedulerStatus
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchedulerStatusResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ============================================================
+  # 推送配置
+  # ============================================================
+  /api/push/config:
+    get:
+      tags:
+        - push
+      summary: 获取推送配置
+      description: 获取当前告警推送渠道的配置信息
+      operationId: getPushConfig
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushConfigResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    put:
+      tags:
+        - push
+      summary: 更新推送配置
+      description: 更新告警推送渠道的配置信息
+      operationId: updatePushConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushConfigUpdate'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/push/test:
+    post:
+      tags:
+        - push
+      summary: 测试推送
+      description: 向配置的渠道发送测试消息
+      operationId: testPush
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushTestRequest'
+      responses:
+        '200':
+          description: 推送成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+# ============================================================
+# 组件定义
+# ============================================================
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API Key 认证
+
+  schemas:
+    # ---- 请求模型 ----
+    DriftDetectRequest:
+      type: object
+      required:
+        - date
+        - chief_complaints
+      properties:
+        date:
+          type: string
+          format: date
+          description: 检测日期
+        department:
+          type: string
+          description: 科室名称（可选）
+        chief_complaints:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChiefComplaint'
+        alert_threshold:
+          type: number
+          format: float
+          description: 告警阈值（可选，默认 0.15）
+        baseline_window:
+          type: integer
+          description: 基线天数（可选，默认 30）
+
+    ChiefComplaint:
+      type: object
+      required:
+        - text
+        - count
+      properties:
+        text:
+          type: string
+          description: 主诉文本
+        count:
+          type: integer
+          description: 出现次数
+
+    BatchDriftRequest:
+      type: object
+      required:
+        - records
+      properties:
+        records:
+          type: array
+          items:
+            type: object
+            required:
+              - date
+              - chief_complaints
+            properties:
+              date:
+                type: string
+                format: date
+              department:
+                type: string
+              chief_complaints:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChiefComplaint'
+        alert_threshold:
+          type: number
+          format: float
+        baseline_window:
+          type: integer
+
+    WebhookConfig:
+      type: object
+      required:
+        - url
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Webhook 回调地址
+        events:
+          type: array
+          items:
+            type: string
+            enum: [concern, warning, critical]
+          description: 订阅的事件类型
+
+    ManualPushRequest:
+      type: object
+      required:
+        - alert_id
+      properties:
+        alert_id:
+          type: string
+          description: 告警 ID
+        channels:
+          type: array
+          items:
+            type: string
+            enum: [wechat, dingtalk, feishu]
+          description: 推送渠道（可选，默认全部）
+
+    BaselineUpdateRequest:
+      type: object
+      required:
+        - department
+      properties:
+        department:
+          type: string
+          description: 科室名称
+        baseline_days:
+          type: integer
+          description: 基线天数
+        seasonal_adjustment:
+          type: boolean
+          description: 是否启用季节性调整
+
+    BaselineResetRequest:
+      type: object
+      required:
+        - department
+      properties:
+        department:
+          type: string
+          description: 科室名称
+
+    PushConfigUpdate:
+      type: object
+      properties:
+        wechat_webhook:
+          type: string
+          format: uri
+          description: 企业微信 Webhook 地址
+        dingtalk_webhook:
+          type: string
+          format: uri
+          description: 钉钉 Webhook 地址
+        feishu_webhook:
+          type: string
+          format: uri
+          description: 飞书 Webhook 地址
+        enabled:
+          type: boolean
+          description: 是否启用推送
+
+    PushTestRequest:
+      type: object
+      required:
+        - channel
+      properties:
+        channel:
+          type: string
+          enum: [wechat, dingtalk, feishu]
+          description: 测试的推送渠道
+
+    # ---- 响应模型 ----
+    DriftDetectResponse:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        department:
+          type: string
+        js_divergence:
+          type: number
+          format: float
+          description: JS-divergence 值
+        ewma_value:
+          type: number
+          format: float
+          description: EWMA 值
+        alert_level:
+          type: string
+          enum: [normal, concern, warning, critical]
+        is_anomaly:
+          type: boolean
+          description: 是否为异常点
+        baseline_window:
+          type: integer
+        keywords:
+          type: array
+          items:
+            type: string
+          description: 漂移关键词
+
+    BatchDriftResponse:
+      type: object
+      properties:
+        total:
+          type: integer
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/DriftDetectResponse'
+        summary:
+          type: object
+          properties:
+            total_alerts:
+              type: integer
+            alerts_by_level:
+              type: object
+              additionalProperties:
+                type: integer
+
+    AlertHistoryResponse:
+      type: object
+      properties:
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+        alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AlertRecord'
+
+    AlertRecord:
+      type: object
+      properties:
+        id:
+          type: string
+        date:
+          type: string
+          format: date
+        department:
+          type: string
+        alert_level:
+          type: string
+          enum: [normal, concern, warning, critical]
+        js_divergence:
+          type: number
+          format: float
+        ewma_value:
+          type: number
+          format: float
+        keywords:
+          type: array
+          items:
+            type: string
+        message:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    BaselineUpdateResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [success, error]
+        message:
+          type: string
+        new_baseline_window:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+
+    BaselineStatusResponse:
+      type: object
+      properties:
+        baselines:
+          type: array
+          items:
+            type: object
+            properties:
+              department:
+                type: string
+              baseline_window:
+                type: integer
+              seasonal_adjustment:
+                type: boolean
+              last_updated:
+                type: string
+                format: date-time
+
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [healthy, degraded, unhealthy]
+        python_engine:
+          type: string
+          enum: [available, unavailable]
+        data_source_connection:
+          type: string
+          enum: [connected, disconnected]
+        baseline_status:
+          type: string
+          enum: [active, inactive]
+        last_detection_time:
+          type: string
+          format: date-time
+        uptime_seconds:
+          type: integer
+
+    SchedulerStatusResponse:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        cron_expression:
+          type: string
+        next_run_time:
+          type: string
+          format: date-time
+        last_run_time:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [running, stopped, error]
+
+    PushConfigResponse:
+      type: object
+      properties:
+        wechat_enabled:
+          type: boolean
+        dingtalk_enabled:
+          type: boolean
+        feishu_enabled:
+          type: boolean
+        webhook_configured:
+          type: boolean
+
+    PushResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [success, partial, failed]
+        message:
+          type: string
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              channel:
+                type: string
+              status:
+                type: string
+              message:
+                type: string
+
+    SuccessResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [success]
+        message:
+          type: string
+
+    Error:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        message:
+          type: string
+        details:
+          type: string
+
+  responses:
+    BadRequest:
+      description: 请求参数错误
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: 400
+            message: Invalid request parameters
+            details: "date must be in YYYY-MM-DD format"
+
+    Unauthorized:
+      description: API Key 无效或缺失
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: 401
+            message: Invalid or missing API key
+
+    TooManyRequests:
+      description: 请求频率超限
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: 429
+            message: Too many requests, please try again later
+
+    InternalError:
+      description: 服务器内部错误
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: 500
+            message: Internal server error
+
+security:
+  - ApiKeyAuth: []

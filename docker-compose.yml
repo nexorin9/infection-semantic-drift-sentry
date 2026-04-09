@@ -1,0 +1,116 @@
+# ============================================================
+# Docker Compose Configuration
+# 门诊主诉语义漂移院感先行预警系统
+# ============================================================
+
+services:
+  # ─────────────────────────────────────────────────────────────
+  # Python Core Engine Service
+  # ─────────────────────────────────────────────────────────────
+  python-engine:
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    container_name: infection-sentry-python
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys; sys.path.insert(0, 'src/python'); from api_wrapper import get_engine; print('OK')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    volumes:
+      # Mount sample data as read-only
+      - ./data:/app/data:ro
+      # Persist logs
+      - python_logs:/app/logs
+    networks:
+      - sentry-network
+    # Python engine doesn't expose ports directly - called by Node.js via subprocess
+
+  # ─────────────────────────────────────────────────────────────
+  # Node.js Web API Service
+  # ─────────────────────────────────────────────────────────────
+  web-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.node
+    container_name: infection-sentry-api
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      # API Server
+      - PORT=3000
+      - NODE_ENV=production
+      # CORS
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
+      # Authentication
+      - API_AUTH_ENABLED=${API_AUTH_ENABLED:-false}
+      - API_KEYS=${API_KEYS:-your-secret-api-key-here-minimum-32-chars}
+      - API_KEY_HEADER=${API_KEY_HEADER:-X-API-Key}
+      # Rate Limiting
+      - RATE_LIMIT_WINDOW_MS=${RATE_LIMIT_WINDOW_MS:-60000}
+      - RATE_LIMIT_MAX_REQUESTS=${RATE_LIMIT_MAX_REQUESTS:-100}
+      # Python engine path (mounted from host for subprocess calls)
+      - PYTHON_ENGINE_PATH=/app/src/python
+    volumes:
+      # Mount Python source for subprocess calls
+      - ./src/python:/app/src/python:ro
+      - ./src/data:/app/src/data:ro
+      # Persist API logs
+      - api_logs:/app/logs
+    depends_on:
+      python-engine:
+        condition: service_healthy
+    networks:
+      - sentry-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  # ─────────────────────────────────────────────────────────────
+  # Optional: Development Mode (mounts source for hot-reload)
+  # ─────────────────────────────────────────────────────────────
+  web-api-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.node
+    container_name: infection-sentry-api-dev
+    profiles:
+      - dev
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      - PORT=3000
+      - NODE_ENV=development
+      - CORS_ORIGIN=*
+      - API_AUTH_ENABLED=false
+    volumes:
+      - ./src:/app/src
+      - ./templates:/app/templates
+      - ./src/python:/app/src/python
+    depends_on:
+      - python-engine
+    networks:
+      - sentry-network
+    command: ["npm", "run", "dev"]
+
+# ─────────────────────────────────────────────────────────────
+# Networks
+# ─────────────────────────────────────────────────────────────
+networks:
+  sentry-network:
+    driver: bridge
+
+# ─────────────────────────────────────────────────────────────
+# Volumes (persistence)
+# ─────────────────────────────────────────────────────────────
+volumes:
+  python_logs:
+    driver: local
+  api_logs:
+    driver: local

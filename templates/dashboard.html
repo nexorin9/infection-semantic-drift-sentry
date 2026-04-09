@@ -1,0 +1,2333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>门诊主诉语义漂移院感先行预警系统 - 可视化看板</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      min-height: 100vh;
+      color: #e0e0e0;
+    }
+
+    .header {
+      background: rgba(0, 0, 0, 0.3);
+      padding: 20px 30px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .header h1 {
+      font-size: 1.5rem;
+      color: #00d4ff;
+      margin-bottom: 5px;
+    }
+
+    .header .subtitle {
+      font-size: 0.9rem;
+      color: #888;
+    }
+
+    .status-bar {
+      display: flex;
+      gap: 20px;
+      margin-top: 15px;
+      flex-wrap: wrap;
+    }
+
+    .status-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 20px;
+      font-size: 0.85rem;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #4ade80;
+    }
+
+    .status-dot.warning { background: #fbbf24; }
+    .status-dot.danger { background: #ef4444; }
+
+    .dashboard {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      padding: 20px;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 20px;
+      backdrop-filter: blur(10px);
+    }
+
+    .card.full-width {
+      grid-column: 1 / -1;
+    }
+
+    .card-title {
+      font-size: 1rem;
+      color: #00d4ff;
+      margin-bottom: 15px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .card-title .refresh-time {
+      font-size: 0.75rem;
+      color: #666;
+    }
+
+    .chart-container {
+      height: 300px;
+      width: 100%;
+    }
+
+    .chart-container.tall {
+      height: 400px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 15px;
+      margin-bottom: 20px;
+    }
+
+    .stat-card {
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 10px;
+      padding: 15px;
+      text-align: center;
+    }
+
+    .stat-card .value {
+      font-size: 2rem;
+      font-weight: bold;
+      margin-bottom: 5px;
+    }
+
+    .stat-card .label {
+      font-size: 0.8rem;
+      color: #888;
+    }
+
+    .stat-card.normal .value { color: #4ade80; }
+    .stat-card.concern .value { color: #fbbf24; }
+    .stat-card.warning .value { color: #f97316; }
+    .stat-card.urgent .value { color: #ef4444; }
+
+    .alert-list {
+      max-height: 350px;
+      overflow-y: auto;
+    }
+
+    .alert-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      border-left: 3px solid #4ade80;
+    }
+
+    .alert-item.concern { border-left-color: #fbbf24; }
+    .alert-item.warning { border-left-color: #f97316; }
+    .alert-item.urgent { border-left-color: #ef4444; }
+
+    .alert-level {
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 0.75rem;
+      font-weight: bold;
+      min-width: 60px;
+      text-align: center;
+    }
+
+    .alert-level.normal { background: rgba(74, 222, 128, 0.2); color: #4ade80; }
+    .alert-level.concern { background: rgba(251, 191, 36, 0.2); color: #fbbf24; }
+    .alert-level.warning { background: rgba(249, 115, 22, 0.2); color: #f97316; }
+    .alert-level.urgent { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
+
+    .alert-info {
+      flex: 1;
+    }
+
+    .alert-info .dept {
+      font-weight: bold;
+      margin-bottom: 3px;
+    }
+
+    .alert-info .message {
+      font-size: 0.85rem;
+      color: #aaa;
+    }
+
+    .alert-metrics {
+      text-align: right;
+      font-size: 0.8rem;
+      color: #888;
+    }
+
+    .alert-metrics .date {
+      margin-bottom: 3px;
+    }
+
+    .loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 200px;
+      color: #666;
+    }
+
+    .error-message {
+      color: #ef4444;
+      padding: 20px;
+      text-align: center;
+    }
+
+    /* Responsive layout */
+    @media (max-width: 1024px) {
+      .dashboard {
+        grid-template-columns: 1fr;
+      }
+
+      .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 600px) {
+      .header {
+        padding: 15px;
+      }
+
+      .header h1 {
+        font-size: 1.2rem;
+      }
+
+      .stats-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .dashboard {
+        padding: 10px;
+      }
+    }
+
+    /* Scrollbar styling */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 3px;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 3px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.3);
+    }
+
+    /* Alert Detail Modal */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.7);
+      z-index: 1000;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .modal-overlay.active {
+      display: flex;
+    }
+
+    .modal-content {
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 16px;
+      padding: 30px;
+      max-width: 600px;
+      width: 90%;
+      max-height: 80vh;
+      overflow-y: auto;
+      position: relative;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    }
+
+    .modal-close {
+      position: absolute;
+      top: 15px;
+      right: 20px;
+      background: none;
+      border: none;
+      color: #888;
+      font-size: 24px;
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+
+    .modal-close:hover {
+      color: #fff;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      margin-bottom: 20px;
+      padding-bottom: 15px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .modal-title {
+      font-size: 1.3rem;
+      color: #fff;
+    }
+
+    .modal-body {
+      color: #ccc;
+    }
+
+    .modal-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .modal-row:last-child {
+      border-bottom: none;
+    }
+
+    .modal-label {
+      color: #888;
+      font-size: 0.9rem;
+    }
+
+    .modal-value {
+      color: #fff;
+      font-weight: 500;
+      text-align: right;
+    }
+
+    .modal-section {
+      margin-top: 20px;
+      padding: 15px;
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 8px;
+    }
+
+    .modal-section-title {
+      font-size: 0.9rem;
+      color: #00d4ff;
+      margin-bottom: 10px;
+    }
+
+    /* Filter Controls */
+    .filter-bar {
+      display: flex;
+      gap: 15px;
+      padding: 15px 20px;
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 10px;
+      margin-bottom: 15px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .filter-label {
+      font-size: 0.85rem;
+      color: #888;
+    }
+
+    .filter-select {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 6px;
+      padding: 6px 12px;
+      color: #e0e0e0;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    .filter-select:focus {
+      outline: none;
+      border-color: #00d4ff;
+    }
+
+    .filter-select option {
+      background: #1a1a2e;
+    }
+
+    .filter-reset {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 6px;
+      padding: 6px 14px;
+      color: #888;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .filter-reset:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #e0e0e0;
+    }
+
+    .filter-count {
+      font-size: 0.8rem;
+      color: #666;
+      margin-left: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>🏥 门诊主诉语义漂移院感先行预警系统</h1>
+    <div class="subtitle">Infection Semantic Drift Sentry - Real-time Monitoring Dashboard</div>
+    <div class="status-bar">
+      <div class="status-item">
+        <div class="status-dot" id="systemStatus"></div>
+        <span>系统状态: <span id="systemStatusText">检测中...</span></span>
+      </div>
+      <div class="status-item">
+        <span>📊 今日检测: <span id="todayCount">0</span> 条</span>
+      </div>
+      <div class="status-item">
+        <span>🔄 数据刷新: <span id="refreshInterval">30</span>秒</span>
+      </div>
+      <div class="status-item">
+        <span>⏱️ 最后更新: <span id="lastUpdate">--</span></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="dashboard">
+    <!-- Statistics Overview -->
+    <div class="card full-width">
+      <div class="card-title">
+        <span>📈 告警统计概览</span>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-card normal">
+          <div class="value" id="statNormal">0</div>
+          <div class="label">正常 (Normal)</div>
+        </div>
+        <div class="stat-card concern">
+          <div class="value" id="statConcern">0</div>
+          <div class="label">关注 (Concern)</div>
+        </div>
+        <div class="stat-card warning">
+          <div class="value" id="statWarning">0</div>
+          <div class="label">警告 (Warning)</div>
+        </div>
+        <div class="stat-card urgent">
+          <div class="value" id="statUrgent">0</div>
+          <div class="label">紧急 (Urgent)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- EWMA Control Chart -->
+    <div class="card">
+      <div class="card-title">
+        <span>📉 EWMA 控制图时序</span>
+        <span class="refresh-time" id="ewmaChartTime">--</span>
+      </div>
+      <div class="chart-container" id="ewmaChart"></div>
+    </div>
+
+    <!-- Word Frequency Distribution -->
+    <div class="card">
+      <div class="card-title">
+        <span>🔤 主诉词频分布</span>
+        <span class="refresh-time" id="wordChartTime">--</span>
+      </div>
+      <div class="chart-container" id="wordChart"></div>
+    </div>
+
+    <!-- Keyword Trend Chart -->
+    <div class="card">
+      <div class="card-title">
+        <span>📈 关键词趋势</span>
+        <span class="refresh-time" id="keywordTrendTime">--</span>
+      </div>
+      <div class="filter-bar" style="margin-bottom:10px;padding:8px 12px">
+        <div class="filter-group">
+          <span class="filter-label">选择关键词:</span>
+          <select class="filter-select" id="keywordSelect" onchange="updateKeywordTrendChart()">
+            <option value="">-- 选择关键词 --</option>
+          </select>
+        </div>
+      </div>
+      <div class="chart-container" id="keywordTrendChart"></div>
+    </div>
+
+    <!-- Department Heatmap / Map View -->
+    <div class="card">
+      <div class="card-title">
+        <span>🗺️ 科室告警分布地图</span>
+        <span class="refresh-time" id="mapChartTime">--</span>
+      </div>
+      <div class="filter-bar" style="margin-bottom:10px;padding:8px 12px">
+        <div class="filter-group">
+          <span class="filter-label">视图模式:</span>
+          <select class="filter-select" id="mapViewMode" onchange="updateMapChart()">
+            <option value="heatmap">热力图</option>
+            <option value="scatter">散点图</option>
+            <option value="graph">关系图</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">选择科室:</span>
+          <select class="filter-select" id="mapDeptSelect" onchange="onMapDeptSelect()">
+            <option value="">全部科室</option>
+          </select>
+        </div>
+      </div>
+      <div class="chart-container" id="mapChart"></div>
+    </div>
+
+    <!-- JS Divergence Chart -->
+    <div class="card">
+      <div class="card-title">
+        <span>📊 JS 散度趋势</span>
+        <span class="refresh-time" id="jsChartTime">--</span>
+      </div>
+      <div class="chart-container" id="jsChart"></div>
+    </div>
+
+    <!-- Alert Level Distribution -->
+    <div class="card">
+      <div class="card-title">
+        <span>🎯 告警等级分布</span>
+        <span class="refresh-time" id="pieChartTime">--</span>
+      </div>
+      <div class="chart-container" id="pieChart"></div>
+    </div>
+
+    <!-- Trend Comparison Chart -->
+    <div class="card">
+      <div class="card-title">
+        <span>📊 趋势对比</span>
+        <span class="refresh-time" id="trendChartTime">--</span>
+      </div>
+      <div class="filter-bar" style="margin-bottom:10px;padding:8px 12px">
+        <div class="filter-group">
+          <span class="filter-label">对比类型:</span>
+          <select class="filter-select" id="comparisonType" onchange="updateTrendComparison()">
+            <option value="yoy">同比 (YoY)</option>
+            <option value="mom">环比 (MoM)</option>
+            <option value="wow">周对比 (WoW)</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">指标:</span>
+          <select class="filter-select" id="trendMetric" onchange="updateTrendComparison()">
+            <option value="ewma">EWMA 值</option>
+            <option value="js_divergence">JS 散度</option>
+            <option value="alert_count">告警数量</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">科室:</span>
+          <select class="filter-select" id="trendDept" onchange="updateTrendComparison()">
+            <option value="">全部科室</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">时间段:</span>
+          <input type="date" class="filter-select" id="trendCurrentStart" onchange="updateTrendComparison()" style="color:#e0e0e0;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:4px 8px">
+          <span style="color:#888">至</span>
+          <input type="date" class="filter-select" id="trendCurrentEnd" onchange="updateTrendComparison()" style="color:#e0e0e0;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:4px 8px">
+        </div>
+        <button class="filter-reset" onclick="exportTrendComparison()" title="导出对比数据">📥 导出</button>
+      </div>
+      <div class="chart-container" id="trendChart"></div>
+      <div id="trendSummary" style="margin-top:10px;padding:10px;background:rgba(255,255,255,0.03);border-radius:8px;font-size:0.85rem"></div>
+    </div>
+
+    <!-- Alert History Timeline -->
+    <div class="card full-width">
+      <div class="card-title">
+        <span>⚠️ 告警历史时间线</span>
+        <span class="refresh-time" id="alertListTime">--</span>
+      </div>
+      <div class="filter-bar" id="filterBar">
+        <div class="filter-group">
+          <span class="filter-label">等级:</span>
+          <select class="filter-select" id="filterLevel" onchange="applyFilters()">
+            <option value="">全部</option>
+            <option value="normal">正常</option>
+            <option value="concern">关注</option>
+            <option value="warning">警告</option>
+            <option value="urgent">紧急</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">科室:</span>
+          <select class="filter-select" id="filterDept" onchange="applyFilters()">
+            <option value="">全部科室</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">时间范围:</span>
+          <select class="filter-select" id="filterTime" onchange="applyFilters()">
+            <option value="7">最近7天</option>
+            <option value="14">最近14天</option>
+            <option value="30" selected>最近30天</option>
+            <option value="all">全部</option>
+          </select>
+        </div>
+        <button class="filter-reset" onclick="resetFilters()">重置筛选</button>
+        <span class="filter-count" id="filterCount"></span>
+      </div>
+      <div class="alert-list" id="alertList">
+        <div class="loading">正在加载告警数据...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alert Detail Modal -->
+  <div class="modal-overlay" id="alertModal">
+    <div class="modal-content">
+      <button class="modal-close" onclick="closeModal()">&times;</button>
+      <div class="modal-header">
+        <span class="alert-level" id="modalLevel"></span>
+        <span class="modal-title" id="modalTitle">告警详情</span>
+      </div>
+      <div class="modal-body">
+        <div class="modal-row">
+          <span class="modal-label">科室</span>
+          <span class="modal-value" id="modalDept">--</span>
+        </div>
+        <div class="modal-row">
+          <span class="modal-label">日期</span>
+          <span class="modal-value" id="modalDate">--</span>
+        </div>
+        <div class="modal-row">
+          <span class="modal-label">告警等级</span>
+          <span class="modal-value" id="modalLevelText">--</span>
+        </div>
+        <div class="modal-row">
+          <span class="modal-label">EWMA 值</span>
+          <span class="modal-value" id="modalEwma">--</span>
+        </div>
+        <div class="modal-row">
+          <span class="modal-label">JS 散度</span>
+          <span class="modal-value" id="modalJs">--</span>
+        </div>
+        <div class="modal-row">
+          <span class="modal-label">控制上限 UCL</span>
+          <span class="modal-value" id="modalUcl">--</span>
+        </div>
+        <div class="modal-row">
+          <span class="modal-label">控制下限 LCL</span>
+          <span class="modal-value" id="modalLcl">--</span>
+        </div>
+        <div class="modal-section">
+          <div class="modal-section-title">告警消息</div>
+          <div id="modalMessage">--</div>
+        </div>
+        <div class="modal-section" id="modalTopTermsSection">
+          <div class="modal-section-title">TOP 关键词</div>
+          <div id="modalTopTerms">--</div>
+        </div>
+        <div class="modal-section" id="modalDeptStatsSection">
+          <div class="modal-section-title">科室统计</div>
+          <div id="modalDeptStats">--</div>
+        </div>
+        <div class="modal-section" id="modalKeywordDetailSection">
+          <div class="modal-section-title">关键词详情</div>
+          <div id="modalKeywordDetail">--</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // API Base URL - use relative path for same-origin, or configure for cross-origin
+    const API_BASE = window.location.origin;
+
+    // Chart instances
+    let ewmaChart, wordChart, jsChart, pieChart, keywordTrendChart, mapChart, trendChart;
+
+    // Refresh interval (ms)
+    const REFRESH_INTERVAL = 30000;
+    let refreshTimer;
+
+    // Global state for filtering
+    let allAlerts = [];
+    let filteredAlerts = [];
+
+    // Global state for keyword analysis
+    let keywordTrendData = {};  // { keyword: { date: count } }
+    let allKeywords = [];  // List of all unique keywords
+
+    // Alert level color mapping
+    const LEVEL_COLORS = {
+      normal: '#4ade80',
+      concern: '#fbbf24',
+      warning: '#f97316',
+      urgent: '#ef4444'
+    };
+
+    // Level thresholds for JS divergence
+    const LEVEL_THRESHOLDS = {
+      normal: 0.15,
+      concern: 0.25,
+      warning: 0.35
+    };
+
+    // Initialize charts
+    function initCharts() {
+      ewmaChart = echarts.init(document.getElementById('ewmaChart'));
+      wordChart = echarts.init(document.getElementById('wordChart'));
+      jsChart = echarts.init(document.getElementById('jsChart'));
+      pieChart = echarts.init(document.getElementById('pieChart'));
+      keywordTrendChart = echarts.init(document.getElementById('keywordTrendChart'));
+      mapChart = echarts.init(document.getElementById('mapChart'));
+      trendChart = echarts.init(document.getElementById('trendChart'));
+
+      // Set empty state
+      const emptyOption = {
+        textStyle: { color: '#666' },
+        graphic: {
+          type: 'text',
+          left: 'center',
+          top: 'center',
+          style: {
+            text: '暂无数据\n请通过 /api/drift/detect 上传数据',
+            fontSize: 14,
+            fill: '#666'
+          }
+        }
+      };
+
+      ewmaChart.setOption(emptyOption);
+      wordChart.setOption(emptyOption);
+      jsChart.setOption(emptyOption);
+      pieChart.setOption(emptyOption);
+      keywordTrendChart.setOption(emptyOption);
+      mapChart.setOption(emptyOption);
+      trendChart.setOption(emptyOption);
+
+      // Handle resize
+      window.addEventListener('resize', () => {
+        ewmaChart.resize();
+        wordChart.resize();
+        jsChart.resize();
+        pieChart.resize();
+        keywordTrendChart.resize();
+        mapChart.resize();
+        trendChart.resize();
+      });
+    }
+
+    // Fetch alert history
+    async function fetchAlertHistory() {
+      try {
+        const response = await fetch(`${API_BASE}/api/alert/history?limit=100`);
+        const data = await response.json();
+
+        if (data.success) {
+          updateDashboard(data);
+          updateSystemStatus('healthy', '正常');
+        } else {
+          updateSystemStatus('danger', '数据异常');
+        }
+      } catch (error) {
+        console.error('Failed to fetch alert history:', error);
+        updateSystemStatus('danger', '连接失败');
+      }
+    }
+
+    // Update dashboard with data
+    function updateDashboard(data) {
+      const { alerts, statistics, total } = data;
+
+      // Store alerts globally for filtering
+      allAlerts = alerts || [];
+      filteredAlerts = [...allAlerts];
+
+      // Update statistics
+      document.getElementById('statNormal').textContent = statistics.by_level.normal || 0;
+      document.getElementById('statConcern').textContent = statistics.by_level.concern || 0;
+      document.getElementById('statWarning').textContent = statistics.by_level.warning || 0;
+      document.getElementById('statUrgent').textContent = statistics.by_level.urgent || 0;
+      document.getElementById('todayCount').textContent = total || 0;
+
+      // Update last update time
+      const now = new Date();
+      document.getElementById('lastUpdate').textContent = now.toLocaleTimeString('zh-CN');
+
+      // Populate department filter
+      populateDeptFilter();
+
+      // Update charts
+      updateEWMAChart(alerts);
+      updateWordChart(alerts);
+      updateJSChart(alerts);
+      updatePieChart(statistics.by_level);
+      updateKeywordTrendChart();  // Update keyword trend chart after word chart
+      updateMapChart();  // Update department heatmap
+
+      // Update alert list with filtered data
+      applyFilters();
+
+      // Update chart timestamps
+      const timeStr = now.toLocaleTimeString('zh-CN');
+      document.getElementById('ewmaChartTime').textContent = timeStr;
+      document.getElementById('wordChartTime').textContent = timeStr;
+      document.getElementById('jsChartTime').textContent = timeStr;
+      document.getElementById('pieChartTime').textContent = timeStr;
+      document.getElementById('alertListTime').textContent = timeStr;
+    }
+
+    // Update EWMA Control Chart
+    function updateEWMAChart(alerts) {
+      if (!alerts || alerts.length === 0) return;
+
+      const sortedAlerts = [...alerts].sort((a, b) => a.date.localeCompare(b.date));
+      const dates = sortedAlerts.map(a => a.date);
+      const ewmaValues = sortedAlerts.map(a => a.ewma_value);
+      const uclValues = sortedAlerts.map(a => a.details?.ucl || 0.15);
+      const lclValues = sortedAlerts.map(a => a.details?.lcl || -0.05);
+
+      // Build markPoint data with alert-level colors
+      const markPointData = sortedAlerts
+        .map((alert, index) => {
+          const level = alert.alert_level || 'normal';
+          const color = LEVEL_COLORS[level] || LEVEL_COLORS.normal;
+          return {
+            coord: [index, alert.ewma_value],
+            value: alert.ewma_value.toFixed(4),
+            level: level,
+            alert: alert,
+            itemStyle: {
+              color: color,
+              borderColor: color,
+              borderWidth: 2,
+              shadowBlur: 8,
+              shadowColor: color
+            }
+          };
+        })
+        .filter(point => point.level !== 'normal'); // Only show non-normal points
+
+      const option = {
+        tooltip: {
+          trigger: 'axis',
+          formatter: params => {
+            const date = params[0].axisValue;
+            const idx = dates.indexOf(date);
+            const alert = sortedAlerts[idx];
+            let levelText = getLevelText(alert?.alert_level || 'normal');
+            let levelColor = LEVEL_COLORS[alert?.alert_level || 'normal'];
+            let result = `<strong>${date}</strong><br/>`;
+            params.forEach(p => {
+              if (p.seriesName !== 'UCL' && p.seriesName !== 'LCL') {
+                result += `${p.marker} ${p.seriesName}: <strong>${p.value.toFixed(4)}</strong><br/>`;
+              }
+            });
+            if (alert) {
+              result += `<span style="color:${levelColor}">●</span> 等级: <strong>${levelText}</strong>`;
+            }
+            return result;
+          }
+        },
+        legend: {
+          data: ['EWMA', 'UCL', 'LCL'],
+          textStyle: { color: '#888' },
+          top: 5
+        },
+        grid: {
+          left: '3%',
+          right: '4%',
+          bottom: '3%',
+          containLabel: true
+        },
+        xAxis: {
+          type: 'category',
+          data: dates,
+          boundaryGap: false,
+          axisLine: { lineStyle: { color: '#444' } },
+          axisLabel: { color: '#888', rotate: 45 }
+        },
+        yAxis: {
+          type: 'value',
+          name: 'EWMA Value',
+          axisLine: { lineStyle: { color: '#444' } },
+          splitLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+          axisLabel: { color: '#888' }
+        },
+        series: [
+          {
+            name: 'EWMA',
+            type: 'line',
+            data: ewmaValues,
+            smooth: true,
+            lineStyle: { width: 2 },
+            itemStyle: { color: '#00d4ff' },
+            areaStyle: {
+              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                { offset: 0, color: 'rgba(0, 212, 255, 0.3)' },
+                { offset: 1, color: 'rgba(0, 212, 255, 0.05)' }
+              ])
+            },
+            markPoint: {
+              symbol: 'circle',
+              symbolSize: 12,
+              data: markPointData,
+              label: {
+                formatter: params => params.value,
+                position: 'top',
+                color: '#fff',
+                fontSize: 10
+              },
+              tooltip: {
+                formatter: params => {
+                  const alert = params.data.alert;
+                  const level = alert?.alert_level || 'normal';
+                  const levelText = getLevelText(level);
+                  return `<strong>${alert?.date || ''}</strong><br/>` +
+                         `<span style="color:${LEVEL_COLORS[level]}">●</span> ${levelText}<br/>` +
+                         `EWMA: ${params.value}<br/>` +
+                         `JS: ${(alert?.js_divergence || 0).toFixed(4)}`;
+                }
+              }
+            },
+            markLine: {
+              silent: true,
+              symbol: 'none',
+              data: [
+                {
+                  yAxis: 0.15,
+                  lineStyle: { color: '#ef4444', type: 'dashed' },
+                  label: { formatter: 'UCL', position: 'end', color: '#ef4444' }
+                },
+                {
+                  yAxis: -0.05,
+                  lineStyle: { color: '#4ade80', type: 'dashed' },
+                  label: { formatter: 'LCL', position: 'end', color: '#4ade80' }
+                }
+              ]
+            }
+          },
+          {
+            name: 'UCL',
+            type: 'line',
+            data: uclValues,
+            smooth: true,
+            lineStyle: { color: '#ef4444', type: 'dashed', width: 1 },
+            symbol: 'none',
+            itemStyle: { color: '#ef4444' }
+          },
+          {
+            name: 'LCL',
+            type: 'line',
+            data: lclValues,
+            smooth: true,
+            lineStyle: { color: '#4ade80', type: 'dashed', width: 1 },
+            symbol: 'none',
+            itemStyle: { color: '#4ade80' }
+          }
+        ]
+      };
+
+      ewmaChart.setOption(option);
+    }
+
+    // Update Word Frequency Chart with keyword highlighting
+    function updateWordChart(alerts) {
+      if (!alerts || alerts.length === 0) return;
+
+      // Build keyword trend data for time series analysis
+      keywordTrendData = {};
+      allKeywords = [];
+
+      // Aggregate word frequencies and track keyword presence by alert level
+      const wordCounts = {};
+      const wordAlertLevels = {};  // Track max alert level for each keyword
+      const wordDates = {};  // Track dates each keyword appears
+
+      const sortedAlerts = [...alerts].sort((a, b) => a.date.localeCompare(b.date));
+
+      sortedAlerts.forEach(alert => {
+        const level = alert.alert_level || 'normal';
+        const levelPriority = { normal: 0, concern: 1, warning: 2, urgent: 3 };
+        const currentPriority = levelPriority[level] || 0;
+
+        if (alert.details && alert.details.top_terms) {
+          alert.details.top_terms.forEach(term => {
+            // Count frequency
+            wordCounts[term] = (wordCounts[term] || 0) + 1;
+
+            // Track max alert level for highlighting
+            if (!wordAlertLevels[term] || currentPriority > levelPriority[wordAlertLevels[term] || 'normal']) {
+              wordAlertLevels[term] = level;
+            }
+
+            // Track dates for keyword trend
+            if (!wordDates[term]) {
+              wordDates[term] = [];
+            }
+            wordDates[term].push({ date: alert.date, count: 1 });
+
+            // Build keyword trend data structure
+            if (!keywordTrendData[term]) {
+              keywordTrendData[term] = {};
+            }
+            keywordTrendData[term][alert.date] = (keywordTrendData[term][alert.date] || 0) + 1;
+          });
+        }
+      });
+
+      // Collect all keywords
+      allKeywords = Object.keys(wordCounts);
+
+      // Sort and take top 15
+      const sortedWords = Object.entries(wordCounts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 15);
+
+      if (sortedWords.length === 0) {
+        // Use mock data if no real data
+        const mockWords = [
+          ['发热', 45], ['咳嗽', 38], ['腹泻', 25], ['呕吐', 20],
+          ['皮疹', 15], ['头痛', 12], ['乏力', 10], ['咽痛', 8]
+        ];
+        sortedWords.push(...mockWords);
+        // Also populate mock keyword trend data
+        const mockTerms = ['发热', '咳嗽', '腹泻', '呕吐', '皮疹'];
+        mockTerms.forEach(term => {
+          keywordTrendData[term] = {};
+          for (let i = 30; i >= 0; i--) {
+            const d = new Date();
+            d.setDate(d.getDate() - i);
+            const dateStr = d.toISOString().split('T')[0];
+            keywordTrendData[term][dateStr] = Math.floor(Math.random() * 10) + 1;
+          }
+        });
+        allKeywords = mockTerms;
+      }
+
+      const words = sortedWords.map(w => w[0]);
+      const counts = sortedWords.map(w => w[1]);
+
+      // Build color array based on alert level highlighting
+      const colors = words.map(word => {
+        const alertLevel = wordAlertLevels[word] || 'normal';
+        const baseColor = LEVEL_COLORS[alertLevel] || LEVEL_COLORS.normal;
+        return baseColor;
+      });
+
+      // Create gradient colors based on the highlighting
+      const barColors = colors.map((color, idx) => {
+        return {
+          type: 'linear',
+          x: 0, y: 0, x2: 0, y2: 1,
+          colorStops: [
+            { offset: 0, color: color },
+            { offset: 1, color: adjustColorBrightness(color, -30) }
+          ]
+        };
+      });
+
+      const option = {
+        tooltip: {
+          trigger: 'axis',
+          formatter: params => {
+            const word = params[0].name;
+            const count = params[0].value;
+            const alertLevel = wordAlertLevels[word] || 'normal';
+            const levelText = getLevelText(alertLevel);
+            const levelColor = LEVEL_COLORS[alertLevel] || LEVEL_COLORS.normal;
+            return `<strong>${word}</strong><br/>` +
+                   `出现频次: <strong>${count}</strong> 次<br/>` +
+                   `<span style="color:${levelColor}">●</span> 关联告警等级: ${levelText}`;
+          }
+        },
+        grid: {
+          left: '3%',
+          right: '4%',
+          bottom: '3%',
+          containLabel: true
+        },
+        xAxis: {
+          type: 'category',
+          data: words,
+          axisLine: { lineStyle: { color: '#444' } },
+          axisLabel: { color: '#888', rotate: 45 }
+        },
+        yAxis: {
+          type: 'value',
+          name: '出现频次',
+          axisLine: { lineStyle: { color: '#444' } },
+          splitLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+          axisLabel: { color: '#888' }
+        },
+        series: [{
+          name: '词频',
+          type: 'bar',
+          data: counts,
+          itemStyle: {
+            color: params => barColors[params.dataIndex],
+            borderRadius: [4, 4, 0, 0]
+          },
+          barWidth: '60%',
+          emphasis: {
+            itemStyle: {
+              shadowBlur: 10,
+              shadowColor: 'rgba(0, 212, 255, 0.5)',
+              borderColor: '#00d4ff',
+              borderWidth: 2
+            }
+          }
+        }]
+      };
+
+      wordChart.setOption(option);
+
+      // Populate keyword selector for trend chart
+      populateKeywordSelect();
+    }
+
+    // Adjust color brightness
+    function adjustColorBrightness(hex, amount) {
+      const num = parseInt(hex.replace('#', ''), 16);
+      const r = Math.min(255, Math.max(0, (num >> 16) + amount));
+      const g = Math.min(255, Math.max(0, ((num >> 8) & 0x00FF) + amount));
+      const b = Math.min(255, Math.max(0, (num & 0x0000FF) + amount));
+      return `#${(1 << 24 | r << 16 | g << 8 | b).toString(16).slice(1)}`;
+    }
+
+    // Populate keyword selector dropdown
+    function populateKeywordSelect() {
+      const select = document.getElementById('keywordSelect');
+      if (!select) return;
+
+      // Sort keywords alphabetically
+      const sortedKeywords = [...allKeywords].sort();
+
+      select.innerHTML = '<option value="">-- 选择关键词 --</option>' +
+        sortedKeywords.map(k => `<option value="${k}">${k}</option>`).join('');
+    }
+
+    // Update Keyword Trend Chart
+    function updateKeywordTrendChart() {
+      const select = document.getElementById('keywordSelect');
+      if (!select || !keywordTrendChart) return;
+
+      const selectedKeyword = select.value;
+      if (!selectedKeyword || !keywordTrendData[selectedKeyword]) {
+        // Show empty state
+        keywordTrendChart.setOption({
+          textStyle: { color: '#666' },
+          graphic: {
+            type: 'text',
+            left: 'center',
+            top: 'center',
+            style: {
+              text: '请从上方选择关键词查看趋势',
+              fontSize: 14,
+              fill: '#666'
+            }
+          }
+        });
+        return;
+      }
+
+      const dates = Object.keys(keywordTrendData[selectedKeyword]).sort();
+      const counts = dates.map(d => keywordTrendData[selectedKeyword][d]);
+
+      // Calculate trend direction
+      let trend = 'stable';
+      if (counts.length >= 3) {
+        const recentAvg = (counts[counts.length - 1] + counts[counts.length - 2]) / 2;
+        const olderAvg = counts.slice(0, Math.floor(counts.length / 2)).reduce((a, b) => a + b, 0) / Math.floor(counts.length / 2);
+        if (recentAvg > olderAvg * 1.3) trend = 'rising';
+        else if (recentAvg < olderAvg * 0.7) trend = 'falling';
+      }
+
+      const trendIcon = trend === 'rising' ? '📈' : trend === 'falling' ? '📉' : '➡️';
+      const trendColor = trend === 'rising' ? '#ef4444' : trend === 'falling' ? '#4ade80' : '#888';
+
+      const option = {
+        tooltip: {
+          trigger: 'axis',
+          formatter: params => {
+            const date = params[0].name;
+            const count = params[0].value;
+            return `<strong>${date}</strong><br/>${selectedKeyword}: <strong>${count}</strong> 次`;
+          }
+        },
+        grid: {
+          left: '3%',
+          right: '4%',
+          bottom: '3%',
+          containLabel: true
+        },
+        xAxis: {
+          type: 'category',
+          data: dates,
+          boundaryGap: false,
+          axisLine: { lineStyle: { color: '#444' } },
+          axisLabel: { color: '#888', rotate: 45 }
+        },
+        yAxis: {
+          type: 'value',
+          name: '出现频次',
+          axisLine: { lineStyle: { color: '#444' } },
+          splitLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+          axisLabel: { color: '#888' }
+        },
+        series: [{
+          name: selectedKeyword,
+          type: 'line',
+          data: counts,
+          smooth: true,
+          lineStyle: { width: 3, color: '#00d4ff' },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: 'rgba(0, 212, 255, 0.4)' },
+              { offset: 1, color: 'rgba(0, 212, 255, 0.05)' }
+            ])
+          },
+          symbol: 'circle',
+          symbolSize: 6,
+          itemStyle: { color: '#00d4ff' },
+          markPoint: {
+            data: [
+              { type: 'max', name: '最大值' },
+              { type: 'min', name: '最小值' }
+            ],
+            label: { color: '#fff' }
+          }
+        }],
+        title: {
+          text: `${trendIcon} 趋势: ${trend === 'rising' ? '上升' : trend === 'falling' ? '下降' : '平稳'}`,
+          textStyle: {
+            fontSize: 12,
+            color: trendColor,
+            fontWeight: 'normal'
+          },
+          left: 'right',
+          top: 5
+        }
+      };
+
+      keywordTrendChart.setOption(option);
+
+      // Update timestamp
+      const now = new Date();
+      document.getElementById('keywordTrendTime').textContent = now.toLocaleTimeString('zh-CN');
+    }
+
+    // Update JS Divergence Chart
+    function updateJSChart(alerts) {
+      if (!alerts || alerts.length === 0) return;
+
+      const sortedAlerts = [...alerts].sort((a, b) => a.date.localeCompare(b.date));
+      const dates = sortedAlerts.map(a => a.date);
+      const jsValues = sortedAlerts.map(a => a.js_divergence);
+
+      const option = {
+        tooltip: {
+          trigger: 'axis',
+          formatter: params => {
+            const date = params[0].axisValue;
+            const value = params[0].value;
+            let level = '正常';
+            if (value > 0.35) level = '紧急';
+            else if (value > 0.25) level = '警告';
+            else if (value > 0.15) level = '关注';
+            return `<strong>${date}</strong><br/>JS散度: <strong>${value.toFixed(4)}</strong><br/>等级: ${level}`;
+          }
+        },
+        grid: {
+          left: '3%',
+          right: '4%',
+          bottom: '3%',
+          containLabel: true
+        },
+        xAxis: {
+          type: 'category',
+          data: dates,
+          boundaryGap: false,
+          axisLine: { lineStyle: { color: '#444' } },
+          axisLabel: { color: '#888', rotate: 45 }
+        },
+        yAxis: {
+          type: 'value',
+          name: 'JS Divergence',
+          axisLine: { lineStyle: { color: '#444' } },
+          splitLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+          axisLabel: { color: '#888' }
+        },
+        series: [{
+          name: 'JS散度',
+          type: 'bar',
+          data: jsValues,
+          itemStyle: {
+            color: params => {
+              const value = params.value;
+              if (value > 0.35) return '#ef4444';
+              if (value > 0.25) return '#f97316';
+              if (value > 0.15) return '#fbbf24';
+              return '#4ade80';
+            },
+            borderRadius: [4, 4, 0, 0]
+          },
+          barWidth: '80%'
+        }]
+      };
+
+      jsChart.setOption(option);
+    }
+
+    // Update Pie Chart for alert level distribution
+    function updatePieChart(byLevel) {
+      const data = [
+        { value: byLevel.normal || 0, name: '正常', itemStyle: { color: '#4ade80' } },
+        { value: byLevel.concern || 0, name: '关注', itemStyle: { color: '#fbbf24' } },
+        { value: byLevel.warning || 0, name: '警告', itemStyle: { color: '#f97316' } },
+        { value: byLevel.urgent || 0, name: '紧急', itemStyle: { color: '#ef4444' } }
+      ];
+
+      const total = data.reduce((sum, item) => sum + item.value, 0);
+
+      const option = {
+        tooltip: {
+          trigger: 'item',
+          formatter: '{b}: {c} ({d}%)'
+        },
+        legend: {
+          orient: 'vertical',
+          right: '5%',
+          top: 'center',
+          textStyle: { color: '#888' }
+        },
+        series: [{
+          name: '告警等级',
+          type: 'pie',
+          radius: ['40%', '70%'],
+          center: ['35%', '50%'],
+          avoidLabelOverlap: false,
+          itemStyle: {
+            borderRadius: 8,
+            borderColor: '#1a1a2e',
+            borderWidth: 2
+          },
+          label: {
+            show: true,
+            position: 'outside',
+            formatter: '{b}\n{d}%',
+            color: '#ccc'
+          },
+          emphasis: {
+            label: {
+              show: true,
+              fontSize: 14,
+              fontWeight: 'bold'
+            }
+          },
+          labelLine: {
+            show: true,
+            lineStyle: { color: '#666' }
+          },
+          data: data
+        }],
+        graphic: {
+          type: 'text',
+          left: '28%',
+          top: '45%',
+          style: {
+            text: total.toString(),
+            textAlign: 'center',
+            fill: '#fff',
+            fontSize: 28,
+            fontWeight: 'bold'
+          }
+        }
+      };
+
+      pieChart.setOption(option);
+    }
+
+    // Department position mapping (hospital layout - simplified grid)
+    // X,Y coordinates represent relative positions in a hospital building layout
+    const DEPARTMENT_POSITIONS = {
+      '内科': { x: 1, y: 1, floor: 2, building: 'A' },
+      '外科': { x: 3, y: 1, floor: 2, building: 'A' },
+      '儿科': { x: 1, y: 3, floor: 3, building: 'A' },
+      '妇产科': { x: 3, y: 3, floor: 3, building: 'A' },
+      '急诊科': { x: 5, y: 1, floor: 1, building: 'B' },
+      '感染科': { x: 5, y: 3, floor: 1, building: 'B' },
+      'ICU': { x: 7, y: 1, floor: 2, building: 'B' },
+      '门诊': { x: 1, y: 5, floor: 1, building: 'A' },
+      '皮肤科': { x: 3, y: 5, floor: 1, building: 'A' },
+      '眼科': { x: 5, y: 5, floor: 1, building: 'A' },
+      '耳鼻喉科': { x: 7, y: 5, floor: 1, building: 'A' },
+      '口腔科': { x: 1, y: 7, floor: 2, building: 'A' },
+      '中医科': { x: 3, y: 7, floor: 2, building: 'A' },
+      '康复科': { x: 5, y: 7, floor: 3, building: 'A' },
+      '检验科': { x: 7, y: 3, floor: 1, building: 'B' },
+      '放射科': { x: 7, y: 7, floor: 1, building: 'B' },
+      'B超室': { x: 9, y: 1, floor: 1, building: 'B' },
+      '心电图室': { x: 9, y: 3, floor: 1, building: 'B' },
+      '血透室': { x: 9, y: 5, floor: 2, building: 'B' },
+      '手术室': { x: 7, y: 9, floor: 3, building: 'B' },
+      '全院': { x: 5, y: 5, floor: 0, building: 'ALL' }
+    };
+
+    // Calculate department statistics from alerts
+    function calculateDeptStats(alerts) {
+      const deptStats = {};
+      const levelPriority = { normal: 0, concern: 1, warning: 2, urgent: 3 };
+
+      alerts.forEach(alert => {
+        const dept = alert.department || '全院';
+        if (!deptStats[dept]) {
+          deptStats[dept] = {
+            count: 0,
+            normal: 0,
+            concern: 0,
+            warning: 0,
+            urgent: 0,
+            totalEwma: 0,
+            maxLevel: 'normal',
+            maxEwma: 0
+          };
+        }
+        deptStats[dept].count++;
+        const level = alert.alert_level || 'normal';
+        deptStats[dept][level]++;
+        deptStats[dept].totalEwma += alert.ewma_value || 0;
+        if (levelPriority[level] > levelPriority[deptStats[dept].maxLevel]) {
+          deptStats[dept].maxLevel = level;
+        }
+        if ((alert.ewma_value || 0) > deptStats[dept].maxEwma) {
+          deptStats[dept].maxEwma = alert.ewma_value || 0;
+        }
+      });
+
+      // Calculate average EWMA
+      Object.keys(deptStats).forEach(dept => {
+        if (deptStats[dept].count > 0) {
+          deptStats[dept].avgEwma = deptStats[dept].totalEwma / deptStats[dept].count;
+        }
+      });
+
+      return deptStats;
+    }
+
+    // Get alert level priority for sorting
+    function getLevelValue(level) {
+      const priority = { normal: 0, concern: 1, warning: 2, urgent: 3 };
+      return priority[level] || 0;
+    }
+
+    // Update Map Chart (Department Heatmap)
+    function updateMapChart() {
+      if (!mapChart) return;
+
+      const viewMode = document.getElementById('mapViewMode')?.value || 'heatmap';
+      const deptStats = calculateDeptStats(filteredAlerts);
+      const depts = Object.keys(deptStats);
+
+      if (depts.length === 0) {
+        mapChart.setOption({
+          textStyle: { color: '#666' },
+          graphic: {
+            type: 'text',
+            left: 'center',
+            top: 'center',
+            style: {
+              text: '暂无科室数据',
+              fontSize: 14,
+              fill: '#666'
+            }
+          }
+        });
+        return;
+      }
+
+      // Build data for different view modes
+      const chartData = depts.map(dept => {
+        const pos = DEPARTMENT_POSITIONS[dept] || { x: Math.random() * 10, y: Math.random() * 10, floor: 1, building: 'A' };
+        const stats = deptStats[dept];
+        const levelValue = getLevelValue(stats.maxLevel);
+        return {
+          name: dept,
+          value: [pos.x, pos.y, stats.count, levelValue, stats.avgEwma || 0, stats],
+          level: stats.maxLevel
+        };
+      });
+
+      let option;
+
+      if (viewMode === 'heatmap') {
+        // Heatmap view - grid-based visualization
+        option = {
+          tooltip: {
+            formatter: params => {
+              const data = params.data;
+              const stats = data.value[5];
+              return `<strong>${data.name}</strong><br/>` +
+                     `告警次数: ${stats.count}<br/>` +
+                     `最高等级: <span style="color:${LEVEL_COLORS[stats.maxLevel]}">●</span> ${getLevelText(stats.maxLevel)}<br/>` +
+                     `平均EWMA: ${(stats.avgEwma || 0).toFixed(4)}<br/>` +
+                     `正常: ${stats.normal} | 关注: ${stats.concern} | 警告: ${stats.warning} | 紧急: ${stats.urgent}`;
+            }
+          },
+          grid: {
+            left: '3%',
+            right: '8%',
+            bottom: '3%',
+            top: '3%',
+            containLabel: true
+          },
+          xAxis: {
+            type: 'value',
+            min: 0,
+            max: 10,
+            show: false
+          },
+          yAxis: {
+            type: 'value',
+            min: 0,
+            max: 10,
+            show: false
+          },
+          visualMap: {
+            show: true,
+            right: '2%',
+            top: 'center',
+            min: 0,
+            max: 3,
+            calculable: true,
+            realtime: true,
+            pieces: [
+              { gt: 3, label: '紧急', color: '#ef4444' },
+              { gte: 2, lte: 3, label: '警告', color: '#f97316' },
+              { gte: 1, lte: 2, label: '关注', color: '#fbbf24' },
+              { lte: 1, label: '正常', color: '#4ade80' }
+            ],
+            textStyle: { color: '#888' }
+          },
+          series: [{
+            type: 'heatmap',
+            data: chartData.map(d => [d.value[0], d.value[1], d.value[3]]),
+            emphasis: {
+              itemStyle: {
+                shadowBlur: 10,
+                shadowColor: 'rgba(0, 0, 0, 0.5)'
+              }
+            }
+          }]
+        };
+      } else if (viewMode === 'scatter') {
+        // Scatter view - bubbles sized by alert count, colored by level
+        option = {
+          tooltip: {
+            formatter: params => {
+              const data = params.data;
+              const stats = data.value[5];
+              return `<strong>${data.name}</strong><br/>` +
+                     `告警次数: ${stats.count}<br/>` +
+                     `最高等级: <span style="color:${LEVEL_COLORS[stats.maxLevel]}">●</span> ${getLevelText(stats.maxLevel)}<br/>` +
+                     `平均EWMA: ${(stats.avgEwma || 0).toFixed(4)}<br/>` +
+                     `正常: ${stats.normal} | 关注: ${stats.concern} | 警告: ${stats.warning} | 紧急: ${stats.urgent}`;
+            }
+          },
+          legend: {
+            data: depts,
+            textStyle: { color: '#888' },
+            right: '2%',
+            top: 'center',
+            type: 'scroll'
+          },
+          grid: {
+            left: '3%',
+            right: '15%',
+            bottom: '3%',
+            containLabel: true
+          },
+          xAxis: {
+            type: 'value',
+            min: 0,
+            max: 10,
+            splitLine: { show: false },
+            axisLine: { lineStyle: { color: '#333' } },
+            axisLabel: { color: '#666' }
+          },
+          yAxis: {
+            type: 'value',
+            min: 0,
+            max: 10,
+            splitLine: { show: false },
+            axisLine: { lineStyle: { color: '#333' } },
+            axisLabel: { color: '#666' }
+          },
+          series: [{
+            type: 'scatter',
+            symbolSize: params => {
+              const count = params.value[2];
+              return Math.max(15, Math.min(50, count * 3));
+            },
+            data: chartData,
+            itemStyle: {
+              color: params => LEVEL_COLORS[params.data.level] || LEVEL_COLORS.normal,
+              opacity: 0.8,
+              borderColor: '#fff',
+              borderWidth: 2
+            },
+            emphasis: {
+              scale: 1.3,
+              itemStyle: {
+                shadowBlur: 15,
+                shadowColor: 'rgba(0, 212, 255, 0.8)'
+              }
+            },
+            label: {
+              show: true,
+              formatter: params => params.data.name,
+              position: 'top',
+              color: '#ccc',
+              fontSize: 10
+            }
+          }]
+        };
+      } else {
+        // Graph view - network-like visualization with department positions
+        const graphData = chartData.map(d => ({
+          name: d.name,
+          value: d.value,
+          level: d.level
+        }));
+
+        // Create links between related departments (based on similar alert patterns)
+        const links = [];
+        for (let i = 0; i < depts.length; i++) {
+          for (let j = i + 1; j < depts.length; j++) {
+            const dept1 = depts[i];
+            const dept2 = depts[j];
+            const stats1 = deptStats[dept1];
+            const stats2 = deptStats[dept2];
+            // Link departments with similar alert levels
+            if (Math.abs(getLevelValue(stats1.maxLevel) - getLevelValue(stats2.maxLevel)) <= 1) {
+              links.push({
+                source: dept1,
+                target: dept2,
+                lineStyle: {
+                  color: '#444',
+                  opacity: 0.5
+                }
+              });
+            }
+          }
+        }
+
+        option = {
+          tooltip: {
+            formatter: params => {
+              if (params.dataType === 'edge') return '';
+              const data = params.data;
+              const stats = data.value[5];
+              return `<strong>${data.name}</strong><br/>` +
+                     `告警次数: ${stats.count}<br/>` +
+                     `最高等级: <span style="color:${LEVEL_COLORS[stats.maxLevel]}">●</span> ${getLevelText(stats.maxLevel)}<br/>` +
+                     `平均EWMA: ${(stats.avgEwma || 0).toFixed(4)}`;
+            }
+          },
+          legend: {
+            data: ['告警等级'],
+            textStyle: { color: '#888' },
+            right: '2%',
+            top: 'center'
+          },
+          grid: {
+            left: '3%',
+            right: '15%',
+            bottom: '3%',
+            containLabel: true
+          },
+          xAxis: {
+            type: 'value',
+            min: 0,
+            max: 10,
+            show: false
+          },
+          yAxis: {
+            type: 'value',
+            min: 0,
+            max: 10,
+            show: false
+          },
+          series: [{
+            type: 'graph',
+            layout: 'none',
+            coordinateSystem: 'cartesian2d',
+            symbolSize: params => {
+              const count = params.value[2];
+              return Math.max(20, Math.min(60, count * 3));
+            },
+            data: graphData,
+            links: links,
+            lineStyle: {
+              width: 1,
+              curveness: 0.2,
+              opacity: 0.4
+            },
+            itemStyle: {
+              color: params => LEVEL_COLORS[params.data.level] || LEVEL_COLORS.normal,
+              borderColor: '#fff',
+              borderWidth: 2
+            },
+            emphasis: {
+              scale: 1.3,
+              itemStyle: {
+                shadowBlur: 15,
+                shadowColor: 'rgba(0, 212, 255, 0.8)'
+              }
+            },
+            label: {
+              show: true,
+              formatter: params => params.data.name,
+              position: 'bottom',
+              color: '#ccc',
+              fontSize: 11
+            }
+          }]
+        };
+      }
+
+      mapChart.setOption(option);
+
+      // Update timestamp
+      const now = new Date();
+      document.getElementById('mapChartTime').textContent = now.toLocaleTimeString('zh-CN');
+    }
+
+    // Handle department selection on map
+    function onMapDeptSelect() {
+      const selectedDept = document.getElementById('mapDeptSelect')?.value || '';
+
+      if (!selectedDept) {
+        // Show all departments - reset to full filtered alerts
+        filteredAlerts = [...allAlerts];
+      } else {
+        // Filter to selected department
+        filteredAlerts = allAlerts.filter(alert =>
+          (alert.department || '全院') === selectedDept
+        );
+      }
+
+      // Update all charts and alert list with filtered data
+      updateAlertList(filteredAlerts);
+      updateEWMAChart(filteredAlerts);
+      updateWordChart(filteredAlerts);
+      updateJSChart(filteredAlerts);
+
+      // Update pie chart with filtered statistics
+      const filteredStats = {
+        normal: filteredAlerts.filter(a => a.alert_level === 'normal').length,
+        concern: filteredAlerts.filter(a => a.alert_level === 'concern').length,
+        warning: filteredAlerts.filter(a => a.alert_level === 'warning').length,
+        urgent: filteredAlerts.filter(a => a.alert_level === 'urgent').length
+      };
+      updatePieChart(filteredStats);
+      updateFilterCount();
+
+      // Update time range filter dropdown text to indicate filtered state
+      if (selectedDept) {
+        document.getElementById('filterDept').value = selectedDept;
+      }
+    }
+
+    // Update Map Chart when clicking on EWMA chart alert points
+    function setupMapChartInteraction() {
+      if (!ewmaChart) return;
+
+      ewmaChart.on('click', 'series', params => {
+        // When clicking on EWMA chart point, highlight corresponding department
+        const alert = params.data?.alert;
+        if (alert && alert.department) {
+          const select = document.getElementById('mapDeptSelect');
+          if (select) {
+            select.value = alert.department;
+            onMapDeptSelect();
+          }
+        }
+      });
+    }
+
+    // Update Alert List
+    function updateAlertList(alerts) {
+      const container = document.getElementById('alertList');
+
+      if (!alerts || alerts.length === 0) {
+        container.innerHTML = '<div class="loading">暂无告警记录</div>';
+        return;
+      }
+
+      const sortedAlerts = [...alerts]
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .slice(0, 50);
+
+      container.innerHTML = sortedAlerts.map(alert => `
+        <div class="alert-item ${alert.alert_level}" onclick="openModal(${JSON.stringify(alert).replace(/"/g, '&quot;')})" style="cursor:pointer" title="点击查看详情">
+          <span class="alert-level ${alert.alert_level}">${getLevelText(alert.alert_level)}</span>
+          <div class="alert-info">
+            <div class="dept">${alert.department || '全院'}</div>
+            <div class="message">${alert.message || alert.details?.message || '暂无描述'}</div>
+          </div>
+          <div class="alert-metrics">
+            <div class="date">${alert.date}</div>
+            <div>EWMA: ${(alert.ewma_value || 0).toFixed(4)}</div>
+            <div>JS: ${(alert.js_divergence || 0).toFixed(4)}</div>
+          </div>
+        </div>
+      `).join('');
+
+      // Update filter count
+      updateFilterCount();
+    }
+
+    // Populate department filter dropdown
+    function populateDeptFilter() {
+      const depts = [...new Set(allAlerts.map(a => a.department || '全院').filter(Boolean))];
+
+      // Update main department filter
+      const select = document.getElementById('filterDept');
+      select.innerHTML = '<option value="">全部科室</option>' +
+        depts.map(d => `<option value="${d}">${d}</option>`).join('');
+
+      // Update map department selector
+      const mapSelect = document.getElementById('mapDeptSelect');
+      if (mapSelect) {
+        mapSelect.innerHTML = '<option value="">全部科室</option>' +
+          depts.map(d => `<option value="${d}">${d}</option>`).join('');
+      }
+
+      // Update trend department selector
+      const trendDeptSelect = document.getElementById('trendDept');
+      if (trendDeptSelect) {
+        trendDeptSelect.innerHTML = '<option value="">全部科室</option>' +
+          depts.map(d => `<option value="${d}">${d}</option>`).join('');
+      }
+    }
+
+    // Apply filters to alert list
+    function applyFilters() {
+      const levelFilter = document.getElementById('filterLevel').value;
+      const deptFilter = document.getElementById('filterDept').value;
+      const timeFilter = document.getElementById('filterTime').value;
+
+      const now = new Date();
+      const cutoffDate = new Date();
+
+      if (timeFilter !== 'all') {
+        cutoffDate.setDate(now.getDate() - parseInt(timeFilter));
+      }
+
+      filteredAlerts = allAlerts.filter(alert => {
+        // Level filter
+        if (levelFilter && alert.alert_level !== levelFilter) return false;
+
+        // Department filter
+        if (deptFilter && (alert.department || '全院') !== deptFilter) return false;
+
+        // Time filter
+        if (timeFilter !== 'all') {
+          const alertDate = new Date(alert.date);
+          if (alertDate < cutoffDate) return false;
+        }
+
+        return true;
+      });
+
+      // Re-render alert list and charts with filtered data
+      updateAlertList(filteredAlerts);
+      updateEWMAChart(filteredAlerts);
+      updateWordChart(filteredAlerts);
+      updateJSChart(filteredAlerts);
+      updateMapChart();
+
+      // Update pie chart with filtered statistics
+      const filteredStats = {
+        normal: filteredAlerts.filter(a => a.alert_level === 'normal').length,
+        concern: filteredAlerts.filter(a => a.alert_level === 'concern').length,
+        warning: filteredAlerts.filter(a => a.alert_level === 'warning').length,
+        urgent: filteredAlerts.filter(a => a.alert_level === 'urgent').length
+      };
+      updatePieChart(filteredStats);
+      updateFilterCount();
+    }
+
+    // Reset all filters
+    function resetFilters() {
+      document.getElementById('filterLevel').value = '';
+      document.getElementById('filterDept').value = '';
+      document.getElementById('filterTime').value = '30';
+      document.getElementById('mapDeptSelect').value = '';
+      filteredAlerts = [...allAlerts];
+      updateAlertList(filteredAlerts);
+      updateEWMAChart(filteredAlerts);
+      updateWordChart(filteredAlerts);
+      updateJSChart(filteredAlerts);
+      updateMapChart();
+      const statistics = {
+        by_level: {
+          normal: allAlerts.filter(a => a.alert_level === 'normal').length,
+          concern: allAlerts.filter(a => a.alert_level === 'concern').length,
+          warning: allAlerts.filter(a => a.alert_level === 'warning').length,
+          urgent: allAlerts.filter(a => a.alert_level === 'urgent').length
+        }
+      };
+      updatePieChart(statistics.by_level);
+      updateFilterCount();
+    }
+
+    // Update filter count display
+    function updateFilterCount() {
+      const countEl = document.getElementById('filterCount');
+      if (allAlerts.length > 0) {
+        countEl.textContent = `显示 ${filteredAlerts.length} / ${allAlerts.length} 条`;
+      } else {
+        countEl.textContent = '';
+      }
+    }
+
+    // Open alert detail modal
+    function openModal(alert) {
+      if (!alert) return;
+
+      const level = alert.alert_level || 'normal';
+      const color = LEVEL_COLORS[level];
+
+      document.getElementById('modalLevel').textContent = getLevelText(level);
+      document.getElementById('modalLevel').className = `alert-level ${level}`;
+      document.getElementById('modalLevel').style.background = `${color}33`;
+      document.getElementById('modalLevel').style.color = color;
+      document.getElementById('modalTitle').textContent = `告警详情 - ${alert.department || '全院'}`;
+      document.getElementById('modalDept').textContent = alert.department || '全院';
+      document.getElementById('modalDate').textContent = alert.date || '--';
+      document.getElementById('modalLevelText').textContent = getLevelText(level);
+      document.getElementById('modalLevelText').style.color = color;
+      document.getElementById('modalEwma').textContent = (alert.ewma_value || 0).toFixed(4);
+      document.getElementById('modalJs').textContent = (alert.js_divergence || 0).toFixed(4);
+      document.getElementById('modalUcl').textContent = (alert.details?.ucl || 0.15).toFixed(4);
+      document.getElementById('modalLcl').textContent = (alert.details?.lcl || -0.05).toFixed(4);
+      document.getElementById('modalMessage').textContent = alert.message || alert.details?.message || '暂无描述';
+
+      // Top terms
+      const topTerms = alert.details?.top_terms || [];
+      if (topTerms.length > 0) {
+        document.getElementById('modalTopTermsSection').style.display = 'block';
+        document.getElementById('modalTopTerms').innerHTML = topTerms
+          .map(t => `<span style="display:inline-block;background:rgba(0,212,255,0.2);color:#00d4ff;padding:3px 8px;border-radius:10px;margin:2px;font-size:0.85rem">${t}</span>`)
+          .join('');
+      } else {
+        document.getElementById('modalTopTermsSection').style.display = 'none';
+      }
+
+      // Department stats
+      const deptStats = alert.details?.dept_stats;
+      if (deptStats) {
+        document.getElementById('modalDeptStatsSection').style.display = 'block';
+        document.getElementById('modalDeptStats').innerHTML = Object.entries(deptStats)
+          .map(([dept, count]) => `<div style="display:flex;justify-content:space-between;padding:4px 0"><span>${dept}</span><span style="color:#888">${count}条</span></div>`)
+          .join('');
+      } else {
+        document.getElementById('modalDeptStatsSection').style.display = 'none';
+      }
+
+      // Keyword detail - show trend info if available
+      const keywordTerms = alert.details?.top_terms || [];
+      if (keywordTerms.length > 0) {
+        document.getElementById('modalKeywordDetailSection').style.display = 'block';
+        const keywordDetails = keywordTerms.map(term => {
+          const trendInfo = keywordTrendData[term] ? keywordTrendData[term] : {};
+          const dates = Object.keys(trendInfo).sort();
+          let trendText = '数据不足';
+          let trendClass = '';
+
+          if (dates.length >= 3) {
+            const recent = (trendInfo[dates[dates.length - 1]] || 0) + (trendInfo[dates[dates.length - 2]] || 0);
+            const older = (trendInfo[dates[0]] || 0) + (trendInfo[dates[1]] || 0);
+            if (recent > older * 1.5) {
+              trendText = '📈 上升';
+              trendClass = 'color:#ef4444';
+            } else if (recent < older * 0.5) {
+              trendText = '📉 下降';
+              trendClass = 'color:#4ade80';
+            } else {
+              trendText = '➡️ 平稳';
+              trendClass = 'color:#888';
+            }
+          }
+
+          return `<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.05)">
+            <span style="display:inline-block;background:rgba(0,212,255,0.15);color:#00d4ff;padding:2px 8px;border-radius:8px;margin-right:8px;font-size:0.85rem">${term}</span>
+            <span style="${trendClass};font-size:0.85rem">${trendText}</span>
+          </div>`;
+        }).join('');
+        document.getElementById('modalKeywordDetail').innerHTML = keywordDetails;
+      } else {
+        document.getElementById('modalKeywordDetailSection').style.display = 'none';
+      }
+
+      document.getElementById('alertModal').classList.add('active');
+    }
+
+    // Close modal
+    function closeModal() {
+      document.getElementById('alertModal').classList.remove('active');
+    }
+
+    // Close modal on overlay click
+    document.addEventListener('click', function(e) {
+      const modal = document.getElementById('alertModal');
+      if (e.target === modal) {
+        closeModal();
+      }
+    });
+
+    // Close modal on Escape key
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') {
+        closeModal();
+      }
+    });
+
+    // Get Chinese text for alert level
+    function getLevelText(level) {
+      const map = {
+        'normal': '正常',
+        'concern': '关注',
+        'warning': '警告',
+        'urgent': '紧急'
+      };
+      return map[level] || level;
+    }
+
+    // Update system status indicator
+    function updateSystemStatus(status, text) {
+      const dot = document.getElementById('systemStatus');
+      const textEl = document.getElementById('systemStatusText');
+
+      dot.className = 'status-dot';
+      if (status === 'warning') dot.classList.add('warning');
+      if (status === 'danger') dot.classList.add('danger');
+
+      textEl.textContent = text;
+    }
+
+    // Trend comparison data storage
+    let trendComparisonData = null;
+
+    // Initialize date inputs for trend comparison
+    function initTrendDateInputs() {
+      const endDate = new Date();
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - 30);
+
+      document.getElementById('trendCurrentEnd').value = endDate.toISOString().split('T')[0];
+      document.getElementById('trendCurrentStart').value = startDate.toISOString().split('T')[0];
+    }
+
+    // Fetch trend comparison data
+    async function fetchTrendComparison() {
+      try {
+        const comparisonType = document.getElementById('comparisonType').value || 'yoy';
+        const metric = document.getElementById('trendMetric').value || 'ewma';
+        const dept = document.getElementById('trendDept').value || '';
+        const currentStart = document.getElementById('trendCurrentStart').value;
+        const currentEnd = document.getElementById('trendCurrentEnd').value;
+
+        let url = `${API_BASE}/api/alert/trend-comparison?comparison_type=${comparisonType}&metric=${metric}`;
+        if (dept) url += `&department=${encodeURIComponent(dept)}`;
+        if (currentStart) url += `&current_start=${currentStart}`;
+        if (currentEnd) url += `&current_end=${currentEnd}`;
+
+        const response = await fetch(url);
+        const data = await response.json();
+
+        if (data.success) {
+          trendComparisonData = data;
+          updateTrendChart(data);
+          updateTrendSummary(data);
+          document.getElementById('trendChartTime').textContent = new Date().toLocaleTimeString('zh-CN');
+        }
+      } catch (error) {
+        console.error('Failed to fetch trend comparison:', error);
+      }
+    }
+
+    // Update trend comparison chart
+    function updateTrendChart(data) {
+      if (!trendChart || !data) return;
+
+      const comparisonType = data.comparison_type;
+      const metric = document.getElementById('trendMetric').value || 'ewma';
+      const metricLabel = metric === 'ewma' ? 'EWMA 值' : metric === 'js_divergence' ? 'JS 散度' : '告警数量';
+
+      const dailyData = data.daily_comparison || [];
+      const dates = dailyData.map(d => d.date);
+      const currentValues = dailyData.map(d => d.current_value);
+      const comparisonValues = dailyData.map(d => d.comparison_value);
+
+      // Determine trend color
+      const trendDirection = data.changes?.trend_direction || 'stable';
+      const trendColor = trendDirection === 'up' ? '#ef4444' : trendDirection === 'down' ? '#4ade80' : '#00d4ff';
+
+      const option = {
+        tooltip: {
+          trigger: 'axis',
+          formatter: params => {
+            let result = `<strong>${params[0].axisValue}</strong><br/>`;
+            params.forEach(p => {
+              if (p.value !== null && p.value !== '-') {
+                result += `${p.marker} ${p.seriesName}: <strong>${typeof p.value === 'number' ? p.value.toFixed(4) : p.value}</strong><br/>`;
+              }
+            });
+            // Find the daily data for this date
+            const dayData = dailyData.find(d => d.date === params[0].axisValue);
+            if (dayData && dayData.change_percent !== null) {
+              const changeSymbol = dayData.change >= 0 ? '↑' : '↓';
+              const changeColor = dayData.change >= 0 ? '#ef4444' : '#4ade80';
+              result += `<span style="color:${changeColor}">${changeSymbol} ${Math.abs(dayData.change_percent).toFixed(1)}%</span>`;
+            }
+            return result;
+          }
+        },
+        legend: {
+          data: ['本期', comparisonType === 'yoy' ? '去年同期' : comparisonType === 'mom' ? '上期' : '上周'],
+          textStyle: { color: '#888' },
+          top: 5
+        },
+        grid: {
+          left: '3%',
+          right: '4%',
+          bottom: '3%',
+          containLabel: true
+        },
+        xAxis: {
+          type: 'category',
+          data: dates,
+          boundaryGap: false,
+          axisLine: { lineStyle: { color: '#444' } },
+          axisLabel: { color: '#888', rotate: 45 }
+        },
+        yAxis: {
+          type: 'value',
+          name: metricLabel,
+          axisLine: { lineStyle: { color: '#444' } },
+          splitLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+          axisLabel: { color: '#888' }
+        },
+        series: [
+          {
+            name: '本期',
+            type: 'line',
+            data: currentValues,
+            smooth: true,
+            lineStyle: { width: 3, color: trendColor },
+            areaStyle: {
+              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                { offset: 0, color: `${trendColor}40` },
+                { offset: 1, color: `${trendColor}05` }
+              ])
+            },
+            symbol: 'circle',
+            symbolSize: 6,
+            itemStyle: { color: trendColor }
+          },
+          {
+            name: comparisonType === 'yoy' ? '去年同期' : comparisonType === 'mom' ? '上期' : '上周',
+            type: 'line',
+            data: comparisonValues,
+            smooth: true,
+            lineStyle: { width: 2, color: '#888', type: 'dashed' },
+            symbol: 'circle',
+            symbolSize: 4,
+            itemStyle: { color: '#888' },
+            connectNulls: true
+          }
+        ]
+      };
+
+      trendChart.setOption(option);
+    }
+
+    // Update trend summary
+    function updateTrendSummary(data) {
+      const summaryEl = document.getElementById('trendSummary');
+      if (!summaryEl || !data) return;
+
+      const { current_period, comparison_period, changes } = data;
+      const comparisonType = data.comparison_type;
+      const periodLabel = comparisonType === 'yoy' ? '去年同期' : comparisonType === 'mom' ? '上期' : '上周';
+
+      // Calculate change indicators
+      const ewmaChangeIcon = changes.ewma_change >= 0 ? '↑' : '↓';
+      const ewmaChangeColor = changes.ewma_change >= 0 ? '#ef4444' : '#4ade80';
+
+      const jsChangeIcon = changes.js_change >= 0 ? '↑' : '↓';
+      const jsChangeColor = changes.js_change >= 0 ? '#ef4444' : '#4ade80';
+
+      const alertChangeIcon = changes.alert_count_change >= 0 ? '↑' : '↓';
+      const alertChangeColor = changes.alert_count_change >= 0 ? '#ef4444' : '#4ade80';
+
+      const trendIcon = changes.trend_direction === 'up' ? '📈' : changes.trend_direction === 'down' ? '📉' : '➡️';
+      const trendText = changes.trend_direction === 'up' ? '上升' : changes.trend_direction === 'down' ? '下降' : '平稳';
+
+      summaryEl.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:15px;text-align:center">
+          <div>
+            <div style="color:#888;font-size:0.75rem;margin-bottom:4px">本期 EWMA</div>
+            <div style="color:#00d4ff;font-size:1.2rem;font-weight:bold">${current_period.avg_ewma.toFixed(4)}</div>
+            <div style="color:${ewmaChangeColor};font-size:0.8rem">${ewmaChangeIcon} ${Math.abs(changes.ewma_change_percent).toFixed(1)}% vs ${periodLabel}</div>
+          </div>
+          <div>
+            <div style="color:#888;font-size:0.75rem;margin-bottom:4px">本期 JS 散度</div>
+            <div style="color:#00d4ff;font-size:1.2rem;font-weight:bold">${current_period.avg_js_divergence.toFixed(4)}</div>
+            <div style="color:${jsChangeColor};font-size:0.8rem">${jsChangeIcon} ${Math.abs(changes.js_change_percent).toFixed(1)}% vs ${periodLabel}</div>
+          </div>
+          <div>
+            <div style="color:#888;font-size:0.75rem;margin-bottom:4px">告警数量</div>
+            <div style="color:#00d4ff;font-size:1.2rem;font-weight:bold">${current_period.alert_count}</div>
+            <div style="color:${alertChangeColor};font-size:0.8rem">${alertChangeIcon} ${Math.abs(changes.alert_count_change_percent).toFixed(1)}% vs ${periodLabel}</div>
+          </div>
+        </div>
+        <div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.1);text-align:center">
+          <span style="color:#888;font-size:0.8rem">总体趋势:</span>
+          <span style="font-size:1rem;margin-left:8px">${trendIcon}</span>
+          <span style="color:${changes.trend_direction === 'up' ? '#ef4444' : changes.trend_direction === 'down' ? '#4ade80' : '#888'};font-weight:bold">${trendText}</span>
+          <span style="color:#666;font-size:0.75rem;margin-left:8px">(${current_period.start} 至 ${current_period.end})</span>
+        </div>
+      `;
+    }
+
+    // Update trend comparison (called when filters change)
+    function updateTrendComparison() {
+      fetchTrendComparison();
+    }
+
+    // Export trend comparison data
+    function exportTrendComparison() {
+      if (!trendComparisonData) {
+        alert('请先加载趋势对比数据');
+        return;
+      }
+
+      const comparisonType = trendComparisonData.comparison_type;
+      const periodLabel = comparisonType === 'yoy' ? '同比' : comparisonType === 'mom' ? '环比' : '周对比';
+
+      // Prepare CSV data
+      const headers = ['日期', '本期数值', `${periodLabel}数值`, '变化', '变化百分比'];
+      const rows = trendComparisonData.daily_comparison.map(d => [
+        d.date,
+        d.current_value?.toFixed(4) || '',
+        d.comparison_value?.toFixed(4) || '',
+        d.change?.toFixed(4) || '',
+        d.change_percent !== null ? `${d.change_percent.toFixed(2)}%` : ''
+      ]);
+
+      // Add summary rows
+      rows.push([]);
+      rows.push(['汇总']);
+      rows.push(['本期平均 EWMA', trendComparisonData.current_period.avg_ewma.toFixed(4)]);
+      rows.push(['本期平均 JS 散度', trendComparisonData.current_period.avg_js_divergence.toFixed(4)]);
+      rows.push(['本期告警数量', trendComparisonData.current_period.alert_count]);
+      rows.push([]);
+      rows.push([`${periodLabel}平均 EWMA`, trendComparisonData.comparison_period.avg_ewma.toFixed(4)]);
+      rows.push([`${periodLabel}平均 JS 散度`, trendComparisonData.comparison_period.avg_js_divergence.toFixed(4)]);
+      rows.push([`${periodLabel}告警数量`, trendComparisonData.comparison_period.alert_count]);
+      rows.push([]);
+      rows.push(['EWMA 变化', `${trendComparisonData.changes.ewma_change >= 0 ? '+' : ''}${trendComparisonData.changes.ewma_change.toFixed(4)} (${trendComparisonData.changes.ewma_change_percent >= 0 ? '+' : ''}${trendComparisonData.changes.ewma_change_percent.toFixed(2)}%)`]);
+      rows.push(['JS 散度变化', `${trendComparisonData.changes.js_change >= 0 ? '+' : ''}${trendComparisonData.changes.js_change.toFixed(4)} (${trendComparisonData.changes.js_change_percent >= 0 ? '+' : ''}${trendComparisonData.changes.js_change_percent.toFixed(2)}%)`]);
+      rows.push(['告警数量变化', `${trendComparisonData.changes.alert_count_change >= 0 ? '+' : ''}${trendComparisonData.changes.alert_count_change} (${trendComparisonData.changes.alert_count_change_percent >= 0 ? '+' : ''}${trendComparisonData.changes.alert_count_change_percent.toFixed(2)}%)`]);
+      rows.push(['总体趋势', trendComparisonData.changes.trend_direction]);
+
+      const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+
+      // Create download
+      const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `趋势对比_${trendComparisonData.current_period.start}_${trendComparisonData.current_period.end}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+
+    // Initialize dashboard
+    function init() {
+      initCharts();
+      initTrendDateInputs();
+      fetchAlertHistory();
+      fetchTrendComparison();
+      setupMapChartInteraction();
+
+      // Set up auto-refresh
+      refreshTimer = setInterval(fetchAlertHistory, REFRESH_INTERVAL);
+    }
+
+    // Start when DOM is ready
+    document.addEventListener('DOMContentLoaded', init);
+
+    // Cleanup on page unload
+    window.addEventListener('beforeunload', () => {
+      if (refreshTimer) {
+        clearInterval(refreshTimer);
+      }
+    });
+  </script>
+</body>
+</html>
